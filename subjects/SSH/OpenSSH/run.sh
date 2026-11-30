@@ -28,11 +28,11 @@ if $(strstr $FUZZER "afl"); then
 
   # Run sshd and ssh once before fuzzing
   rm -rf ~/.ssh
-  ./sshd -d -e -p 22 -r -f sshd_config &
+  ./sshd -d -e -p 22 -f sshd_config &
   sleep 5
   sshpass -p "ubuntu" ssh -oStrictHostKeyChecking=no ubuntu@127.0.0.1 -p 22 "exit"
 
-  timeout -k 0 --preserve-status $TIMEOUT /home/ubuntu/${FUZZER}/afl-fuzz -d -i ${INPUTS} -x ${WORKDIR}/ssh.dict -o $OUTDIR -N tcp://127.0.0.1/22 $OPTIONS ./sshd -d -e -p 22 -r -f sshd_config
+  timeout -k 0 --preserve-status $TIMEOUT /home/ubuntu/${FUZZER}/afl-fuzz -d -i ${INPUTS} -x ${WORKDIR}/ssh.dict -o $OUTDIR -N tcp://127.0.0.1/22 $OPTIONS ./sshd -d -e -p 22 -f sshd_config
 
   STATUS=$?
 

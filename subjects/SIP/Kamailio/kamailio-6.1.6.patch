@@ -1,0 +1,100 @@
+--- ../a/src/main.c	2026-11-25 16:12:11.000000000 +0800
++++ b/src/main.c	2026-11-28 13:20:29.739262899 +0800
+@@ -1473,9 +1473,9 @@
+ 		/* Register the children that will keep updating their
+ 		 * local configuration */
+ 		cfg_register_child(1   /* main = udp listener */
+-						   + 1 /* timer */
++						   //+ 1 /* timer */
+ #ifdef USE_SLOW_TIMER
+-						   + 1 /* slow timer */
++						   //+ 1 /* slow timer */
+ #endif
+ 		);
+ 		if(do_suid() == -1)
+@@ -1511,6 +1511,7 @@
+ 
+ #ifdef USE_SLOW_TIMER
+ 		/* we need another process to act as the "slow" timer*/
++		#if 0 /* fuzzing: timer processes disabled */
+ 		pid = fork_process(PROC_TIMER, "slow timer", 0);
+ 		if(pid < 0) {
+ 			LM_CRIT("Cannot fork\n");
+@@ -1528,8 +1529,10 @@
+ 		} else {
+ 			slow_timer_pid = pid;
+ 		}
++		#endif
+ #endif
+ 		/* we need another process to act as the "main" timer*/
++		#if 0 /* fuzzing: timer processes disabled */
+ 		pid = fork_process(PROC_TIMER, "timer", 0);
+ 		if(pid < 0) {
+ 			LM_CRIT("Cannot fork\n");
+@@ -1546,6 +1549,7 @@
+ 		} else {
+ 			/* do nothing for main timer */
+ 		}
++		#endif
+ 
+ 		if(sr_wtimer_start() < 0) {
+ 			LM_CRIT("Cannot start wtimer\n");
+@@ -1587,11 +1591,11 @@
+ 		/* Register the children that will keep updating their
+ 		 * local configuration. (udp/tcp/sctp listeneres
+ 		 * will be added later.) */
+-		cfg_register_child(1 /* timer */
++		//cfg_register_child(1 /* timer */
+ #ifdef USE_SLOW_TIMER
+-						   + 1 /* slow timer */
++		//					   + 1 /* slow timer */
+ #endif
+-		);
++		//);
+ 
+ 		for(si = udp_listen; si; si = si->next) {
+ 			/* create the listening socket (for each address)*/
+@@ -1995,6 +1999,7 @@
+ 
+ #ifdef USE_SLOW_TIMER
+ 		/* fork again for the "slow" timer process*/
++		#if 0 /* fuzzing: timer processes disabled */
+ 		pid = fork_process(PROC_TIMER, "slow timer", 1);
+ 		if(pid < 0) {
+ 			LM_CRIT("cannot fork \"slow\" timer process\n");
+@@ -2009,9 +2014,11 @@
+ 		} else {
+ 			slow_timer_pid = pid;
+ 		}
++		#endif
+ #endif /* USE_SLOW_TIMER */
+ 
+ 		/* fork again for the "main" timer process*/
++		#if 0 /* fuzzing: timer processes disabled */
+ 		pid = fork_process(PROC_TIMER, "timer", 1);
+ 		if(pid < 0) {
+ 			LM_CRIT("cannot fork timer process\n");
+@@ -2024,6 +2031,7 @@
+ 				goto error;
+ 			timer_main();
+ 		}
++		#endif
+ 		if(sr_wtimer_start() < 0) {
+ 			LM_CRIT("Cannot start wtimer\n");
+ 			goto error;
+--- ../a/src/core/rand/fortuna/random.c	2026-11-25 16:12:11.000000000 +0800
++++ b/src/core/rand/fortuna/random.c	2026-11-28 13:30:57.232430942 +0800
+@@ -97,8 +97,12 @@
+ 	}
+ 	res = safe_read(fd, dst, RND_BYTES);
+ 	close(fd);
+-	if(res > 0)
++	if(res > 0) {
++		/* fuzzing: zero out system entropy to keep the PRNG deterministic
++		 * (the byte count is still returned so system_seed() succeeds) */
++		memset(dst, 0, res);
+ 		dst += res;
++	}
+ 	return dst;
+ }
+ 

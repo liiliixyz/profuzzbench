@@ -69,19 +69,19 @@ env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_a
 
 # Set up Bftpd for fuzzing
 RUN cd ${WORKDIR} && \
-    wget https://sourceforge.net/projects/bftpd/files/bftpd/bftpd-5.7/bftpd-5.7.tar.gz && \
-    tar -zxvf bftpd-5.7.tar.gz && \
+    wget https://sourceforge.net/projects/bftpd/files/bftpd/bftpd-6.7/bftpd-6.7.tar.gz && \
+    tar -zxvf bftpd-6.7.tar.gz && \
     cd bftpd && \
-    patch -p1 < ${WORKDIR}/fuzzing.patch && \
+    patch -p1 < ${WORKDIR}/fuzzing-6.7.patch && \
     AFL_USE_ASAN=1 CC=afl-clang-fast make clean all $MAKE_OPT
 
 
 # Set up Bftpd for coverage analysis
 RUN cd ${WORKDIR} && \
     mkdir ${WORKDIR}/bftpd-gcov && \
-    tar -zxvf bftpd-5.7.tar.gz -C ${WORKDIR}/bftpd-gcov --strip-components=1 && \
+    tar -zxvf bftpd-6.7.tar.gz -C ${WORKDIR}/bftpd-gcov --strip-components=1 && \
     cd ${WORKDIR}/bftpd-gcov && \
-    patch -p1 < ${WORKDIR}/gcov.patch && \
+    patch -p1 < ${WORKDIR}/fuzzing-6.7.patch && \
     make $MAKE_OPT
 
 

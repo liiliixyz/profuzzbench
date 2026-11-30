@@ -65,39 +65,23 @@ USER root
 RUN apt-get -y install sshpass
 
 
-COPY --chown=ubuntu:ubuntu rand.patch ${WORKDIR}/rand.patch
-COPY --chown=ubuntu:ubuntu rand.inc ${WORKDIR}/rand.inc
+COPY --chown=ubuntu:ubuntu rand-10.6.patch ${WORKDIR}/rand-10.6.patch
 
 # Set up environment variables for ASAN
 env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_after_return=1:detect_container_overflow=0:poison_array_cookie=0:malloc_fill_byte=0:max_malloc_fill_size=16777216'
 
 
-# Download and compile OpenSSL 1.0.2
-# (for compatibility with older OpenSSH used in this benchmark)
+# Download and compile OpenSSH for fuzzing (official upstream, 10.6p2)
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/openssl/openssl openssl && \
-    cd openssl && \
-    git checkout 12ad22d && \
-    ./Configure linux-x86_64-clang shared --prefix=$WORKDIR/openssl-install && \
-    make $MAKE_OPT && \
-    make install
-
-ENV LD_LIBRARY_PATH="${WORKDIR}/openssl-install/lib"
-
-# Download and compile OpenSSH for fuzzing
-RUN cd ${WORKDIR} && \
-    git clone https://github.com/vegard/openssh-portable.git openssh && \
+    git clone https://github.com/openssh/openssh-portable.git openssh && \
     cd openssh && \
-    git checkout 7cfea58 && \
-    cp ${WORKDIR}/rand.inc . && \
-    patch -p1 < ${WORKDIR}/rand.patch && \
+    git checkout V_10_6_P2 && \
+    patch -p1 < ${WORKDIR}/rand-10.6.patch && \
     autoreconf && \
     ./configure \
     CC="afl-clang-fast" \
-    CFLAGS="-g -O3 -I$WORKDIR/openssl-install/include" \
+    CFLAGS="-g -O2 -fno-omit-frame-pointer" \
     --prefix=$PWD/install \
-    --with-openssl=$WORKDIR/openssl-install \
-    --with-ldflags="-L$WORKDIR/openssl-install/lib" \
     --with-privsep-path=$PWD/var-empty \
     --with-sandbox=no \
     --with-privsep-user=ubuntu && \
@@ -106,18 +90,15 @@ RUN cd ${WORKDIR} && \
 
 # Download and compile OpenSSH for coverage analysis
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/vegard/openssh-portable.git openssh-gcov && \
+    git clone https://github.com/openssh/openssh-portable.git openssh-gcov && \
     cd openssh-gcov && \
-    git checkout 7cfea58 && \
-    cp ${WORKDIR}/rand.inc . && \
-    patch -p1 < ${WORKDIR}/rand.patch && \
+    git checkout V_10_6_P2 && \
+    patch -p1 < ${WORKDIR}/rand-10.6.patch && \
     autoreconf && \
     ./configure \
     CC="gcc" \
-    CFLAGS="-g -O3 -fprofile-arcs -ftest-coverage -I$WORKDIR/openssl-install/include" \
+    CFLAGS="-g -O2 -fprofile-arcs -ftest-coverage" \
     LDFLAGS="-fprofile-arcs -ftest-coverage" \
-    --with-openssl=$WORKDIR/openssl-install \
-    --with-ldflags="-L$WORKDIR/openssl-install/lib" \
     --prefix=$PWD/install \
     --with-privsep-path=$PWD/var-empty \
     --with-sandbox=no \

@@ -68,24 +68,23 @@ env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_a
 
 # Download and compile TinyDTLS for fuzzing
 RUN cd $WORKDIR && \
-    git clone https://github.com/assist-project/tinydtls-fuzz.git tinydtls && \
+    git clone https://github.com/eclipse-tinydtls/tinydtls.git tinydtls && \
     cd tinydtls && \
-    git checkout 06995d4 && \
+    touch ar-lib && autoreconf -i && \
+    CC=afl-clang-fast CFLAGS="-g -O1" ./configure --without-ecc && \
     cd tests && \
     CC=afl-clang-fast make clean && \
-    AFL_USE_ASAN=1 CC=afl-clang-fast make ../libtinydtls.a $MAKE_OPT && \
     AFL_USE_ASAN=1 CC=afl-clang-fast make $MAKE_OPT
 
 # Download and compile TinyDTLS for coverage analysis
 RUN cd $WORKDIR && \
-    git clone https://github.com/assist-project/tinydtls-fuzz.git tinydtls-gcov && \
+    git clone https://github.com/eclipse-tinydtls/tinydtls.git tinydtls-gcov && \
     cd tinydtls-gcov && \
-    git checkout 06995d4 && \
-    patch -p1 < $WORKDIR/gcov.patch && \
+    touch ar-lib && autoreconf -i && \
+    CC=gcc CFLAGS="-g -O1 -fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" ./configure --without-ecc && \
     cd tests && \
-    cov=1 make clean && \
-    cov=1 make ../libtinydtls.a $MAKE_OPT && \
-    cov=1 make $MAKE_OPT
+    make clean && \
+    make CFLAGS="-g -O1 -fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" $MAKE_OPT
 
 COPY --chown=ubuntu:ubuntu in-dtls ${WORKDIR}/in-dtls
 COPY --chown=ubuntu:ubuntu cov_script.sh ${WORKDIR}/cov_script

@@ -1,0 +1,132 @@
+--- ../a/config.linux-no-openssl	2026-07-24 09:23:17.000000000 +0800
++++ b/config.linux-no-openssl	2026-11-28 13:37:03.970689843 +0800
+@@ -1,12 +1,12 @@
+ COMPILE_OPTS =		$(INCLUDES) -I. -O2 -DSOCKLEN_T=socklen_t -D_LARGEFILE_SOURCE=1 -D_FILE_OFFSET_BITS=64 -DNO_OPENSSL=1
+ C =			c
+-C_COMPILER =		cc
++C_COMPILER =		afl-clang-fast
+ C_FLAGS =		$(COMPILE_OPTS) $(CPPFLAGS) $(CFLAGS)
+ CPP =			cpp
+-CPLUSPLUS_COMPILER =	c++
++CPLUSPLUS_COMPILER =	afl-clang-fast++
+ CPLUSPLUS_FLAGS =	$(COMPILE_OPTS) -std=c++20 -Wall -DBSD=1 $(CPPFLAGS) $(CXXFLAGS)
+ OBJ =			o
+-LINK =			c++ -o
++LINK =			afl-clang-fast++ -o
+ LINK_OPTS =		-L. $(LDFLAGS)
+ CONSOLE_LINK_OPTS =	$(LINK_OPTS)
+ LIBRARY_LINK =		ar cr 
+--- ../a/liveMedia/GenericMediaServer.cpp	2026-07-24 09:23:17.000000000 +0800
++++ b/liveMedia/GenericMediaServer.cpp	2026-11-28 13:36:34.758798862 +0800
+@@ -415,7 +415,7 @@
+   do {
+     struct timeval timeNow;
+     gettimeofday(&timeNow, NULL);
+-    sessionId = (u_int32_t)(our_random32() ^ timeNow.tv_sec ^ timeNow.tv_usec);
++    sessionId = (u_int32_t)8888; /* fuzzing: fixed session id */
+     snprintf(sessionIdStr, sizeof sessionIdStr, "%08X", sessionId);
+   } while (sessionId == 0 || sessionId == fPreviousClientSessionId
+ 	   || lookupClientSession(sessionIdStr) != NULL);
+--- ../a/liveMedia/RTSPServer.cpp	2026-07-24 09:23:17.000000000 +0800
++++ b/liveMedia/RTSPServer.cpp	2026-11-28 13:36:39.326937528 +0800
+@@ -1708,7 +1708,7 @@
+       switch (streamingMode) {
+           case RTP_UDP: {
+ 	    snprintf((char*)ourClientConnection->fResponseBuffer, sizeof ourClientConnection->fResponseBuffer,
+-		     "RTSP/1.0 200 OK\r\n"
++		     "RTSP/1.0 201 OK\r\n"
+ 		     "CSeq: %s\r\n"
+ 		     "%s"
+ 		     "Transport: RTP/%s;multicast;destination=%s;source=%s;port=%d-%d;ttl=%d\r\n"
+@@ -1727,7 +1727,7 @@
+ 	  }
+           case RAW_UDP: {
+ 	    snprintf((char*)ourClientConnection->fResponseBuffer, sizeof ourClientConnection->fResponseBuffer,
+-		     "RTSP/1.0 200 OK\r\n"
++		     "RTSP/1.0 201 OK\r\n"
+ 		     "CSeq: %s\r\n"
+ 		     "%s"
+ 		     "Transport: %s;multicast;destination=%s;source=%s;port=%d;ttl=%d\r\n"
+@@ -1743,7 +1743,7 @@
+       switch (streamingMode) {
+           case RTP_UDP: {
+ 	    snprintf((char*)ourClientConnection->fResponseBuffer, sizeof ourClientConnection->fResponseBuffer,
+-		     "RTSP/1.0 200 OK\r\n"
++		     "RTSP/1.0 201 OK\r\n"
+ 		     "CSeq: %s\r\n"
+ 		     "%s"
+ 		     "Transport: RTP/%s;unicast;destination=%s;source=%s;client_port=%d-%d;server_port=%d-%d\r\n"
+@@ -1760,7 +1760,7 @@
+ 	      ourClientConnection->handleCmd_unsupportedTransport();
+ 	    } else {
+ 	      snprintf((char*)ourClientConnection->fResponseBuffer, sizeof ourClientConnection->fResponseBuffer,
+-		       "RTSP/1.0 200 OK\r\n"
++		       "RTSP/1.0 201 OK\r\n"
+ 		       "CSeq: %s\r\n"
+ 		       "%s"
+ 		       "Transport: RTP/AVP/TCP;unicast;destination=%s;source=%s;interleaved=%d-%d\r\n"
+@@ -1774,7 +1774,7 @@
+ 	  }
+           case RAW_UDP: {
+ 	    snprintf((char*)ourClientConnection->fResponseBuffer, sizeof ourClientConnection->fResponseBuffer,
+-		     "RTSP/1.0 200 OK\r\n"
++		     "RTSP/1.0 201 OK\r\n"
+ 		     "CSeq: %s\r\n"
+ 		     "%s"
+ 		     "Transport: %s;unicast;destination=%s;source=%s;client_port=%d;server_port=%d\r\n"
+@@ -1870,7 +1870,7 @@
+     }
+   }
+   
+-  setRTSPResponse(ourClientConnection, "200 OK");
++  setRTSPResponse(ourClientConnection, "206 OK");
+   
+   // Optimization: If all subsessions have now been torn down, then we know that we can reclaim our object now.
+   // (Without this optimization, however, this object would still get reclaimed later, as a result of a 'liveness' timeout.)
+@@ -2088,7 +2088,7 @@
+   
+   // Fill in the response:
+   snprintf((char*)ourClientConnection->fResponseBuffer, sizeof ourClientConnection->fResponseBuffer,
+-	   "RTSP/1.0 200 OK\r\n"
++	   "RTSP/1.0 202 OK\r\n"
+ 	   "CSeq: %s\r\n"
+ 	   "%s"
+ 	   "%s"
+@@ -2120,7 +2120,7 @@
+     }
+   }
+   
+-  setRTSPResponse(ourClientConnection, "200 OK", fOurSessionId);
++  setRTSPResponse(ourClientConnection, "203 OK", fOurSessionId);
+ }
+ 
+ void RTSPServer::RTSPClientSession
+@@ -2129,7 +2129,7 @@
+   // By default, we implement "GET_PARAMETER" just as a 'keep alive', and send back a dummy response.
+   // (If you want to handle "GET_PARAMETER" properly, you can do so by defining a subclass of "RTSPServer"
+   // and "RTSPServer::RTSPClientSession", and then reimplement this virtual function in your subclass.)
+-  setRTSPResponse(ourClientConnection, "200 OK", fOurSessionId, LIVEMEDIA_LIBRARY_VERSION_STRING);
++  setRTSPResponse(ourClientConnection, "204 OK", fOurSessionId, LIVEMEDIA_LIBRARY_VERSION_STRING);
+ }
+ 
+ void RTSPServer::RTSPClientSession
+@@ -2141,7 +2141,7 @@
+   // By default, we implement "SET_PARAMETER" just as a 'keep alive', and send back an empty response.
+   // (If you want to handle "SET_PARAMETER" properly, you can do so by defining a subclass of "RTSPServer"
+   // and "RTSPServer::RTSPClientSession", and then reimplement this virtual function in your subclass.)
+-  setRTSPResponse(ourClientConnection, "200 OK", fOurSessionId);
++  setRTSPResponse(ourClientConnection, "205 OK", fOurSessionId);
+ }
+ 
+ GenericMediaServer::ClientConnection*
+--- ../a/testProgs/testOnDemandRTSPServer.cpp	2026-07-24 09:23:17.000000000 +0800
++++ b/testProgs/testOnDemandRTSPServer.cpp	2026-11-28 13:36:34.799800106 +0800
+@@ -72,7 +72,7 @@
+   RTSPServer* rtspServer = RTSPServer::createNew(*env, 322, authDB);
+ #else
+   // Serve regular RTSP (over a TCP connection):
+-  RTSPServer* rtspServer = RTSPServer::createNew(*env, 8554, authDB);
++  RTSPServer* rtspServer = RTSPServer::createNew(*env, atoi(argv[1]), authDB);
+ #endif
+   if (rtspServer == NULL) {
+     *env << "Failed to create RTSP server: " << env->getResultMsg() << "\n";

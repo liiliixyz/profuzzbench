@@ -1,0 +1,32 @@
+--- a/dcmqrdb/apps/dcmqrscp.cc	2026-10-15 17:24:29.000000000 +0800
++++ b/dcmqrdb/apps/dcmqrscp.cc	2026-11-28 12:47:25.662102010 +0800
+@@ -106,8 +106,7 @@
+ int
+ main(int argc, char *argv[])
+ {
+-  OFString opt_configFileName = OFStandard::getDefaultConfigurationDir();
+-  opt_configFileName += "dcmqrscp.cfg";
++  OFString opt_configFileName = "./dcmqrscp.cfg";
+   OFCondition cond = EC_Normal;
+   OFCmdUnsignedInt overridePort = 0;
+   OFCmdUnsignedInt overrideMaxPDU = 0;
+--- a/dcmnet/libsrc/dul.cc	2026-10-15 17:24:29.000000000 +0800
++++ b/dcmnet/libsrc/dul.cc	2026-11-28 12:47:25.677102898 +0800
+@@ -2453,7 +2453,7 @@
+     PRIVATE_ASSOCIATIONKEY *key;
+ 
+     key = (PRIVATE_ASSOCIATIONKEY *) malloc(
+-        size_t(sizeof(PRIVATE_ASSOCIATIONKEY) + maxPDU + 100));
++        sizeof(PRIVATE_ASSOCIATIONKEY));
+     if (key == NULL) return EC_MemoryExhausted;
+     key->receivePDUQueue = NULL;
+ 
+@@ -2466,7 +2466,7 @@
+     key->timerStart = 0;
+     key->maxPDVInput = maxPDU;
+     key->fragmentBufferLength = maxPDU + 100;
+-    key->fragmentBuffer = (unsigned char *) key + sizeof(*key);
++    key->fragmentBuffer = (unsigned char *) malloc(maxPDU + 100);
+ 
+     key->pdvList.count = 0;
+     key->pdvList.scratch = key->fragmentBuffer;

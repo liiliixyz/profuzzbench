@@ -64,25 +64,27 @@ RUN mkdir $WORKDIR
 USER root
 RUN apt-get -y install dnsutils
 
-COPY --chown=ubuntu:ubuntu dnsmasq.patch ${WORKDIR}/dnsmasq.patch
+COPY --chown=ubuntu:ubuntu dnsmasq-2.93.patch ${WORKDIR}/dnsmasq-2.93.patch
 
 # Set up environment variables for ASAN
 env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_after_return=1:detect_container_overflow=0:poison_array_cookie=0:malloc_fill_byte=0:max_malloc_fill_size=16777216'
 
 # Download and compile Dnsmasq for fuzzing
 RUN cd $WORKDIR && \
-    git clone git://thekelleys.org.uk/dnsmasq.git && \
+    wget http://thekelleys.org.uk/dnsmasq/dnsmasq-2.93.tar.gz && \
+    tar xzf dnsmasq-2.93.tar.gz && \
+    mv dnsmasq-2.93 dnsmasq && \
     cd dnsmasq && \
-    git checkout v2.73rc6 && \
-    patch -p1 < ${WORKDIR}/dnsmasq.patch && \
+    patch -p1 < ${WORKDIR}/dnsmasq-2.93.patch && \
     AFL_USE_ASAN=1 CC=afl-clang-fast make $MAKE_OPT
 
 # Download and compile Dnsmasq for coverage analysis
 RUN cd $WORKDIR && \
-    git clone git://thekelleys.org.uk/dnsmasq.git dnsmasq-gcov && \
+    wget -nc http://thekelleys.org.uk/dnsmasq/dnsmasq-2.93.tar.gz && \
+    tar xzf dnsmasq-2.93.tar.gz && \
+    mv dnsmasq-2.93 dnsmasq-gcov && \
     cd dnsmasq-gcov && \
-    git checkout v2.73rc6 && \
-    patch -p1 < ${WORKDIR}/dnsmasq.patch && \
+    patch -p1 < ${WORKDIR}/dnsmasq-2.93.patch && \
     make CFLAGS="-fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" $MAKE_OPT
 
 

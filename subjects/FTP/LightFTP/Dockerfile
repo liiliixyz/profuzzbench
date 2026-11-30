@@ -71,13 +71,13 @@ env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_a
 RUN cd $WORKDIR && \
     git clone https://github.com/hfiref0x/LightFTP.git && \
     cd LightFTP && \
-    git checkout 5980ea1 && \
-    patch -p1 < ${WORKDIR}/fuzzing.patch && \
-    cd Source/Release && \
-    AFL_USE_ASAN=1 CC=afl-clang-fast make clean all $MAKE_OPT
+    git checkout v2.4.1 && \
+    patch -p1 < ${WORKDIR}/fuzzing-2.4.1.patch && \
+    cd src/Release && \
+    AFL_USE_ASAN=1 CC=afl-clang-fast CFLAGS="-g -O0 -fsanitize=address" make clean all $MAKE_OPT
 
 # Set up LightFTP for fuzzing
-RUN cd ${WORKDIR}/LightFTP/Source/Release && \
+RUN cd ${WORKDIR}/LightFTP/src/Release && \
     cp ${AFLNET}/tutorials/lightftp/fftp.conf ./ && \
     cp ${AFLNET}/tutorials/lightftp/ftpclean.sh ./ && \
     cp -r ${AFLNET}/tutorials/lightftp/certificate /home/ubuntu && \
@@ -87,13 +87,13 @@ RUN cd ${WORKDIR}/LightFTP/Source/Release && \
 RUN cd $WORKDIR && \
     git clone https://github.com/hfiref0x/LightFTP.git LightFTP-gcov && \
     cd LightFTP-gcov && \
-    git checkout 5980ea1 && \
-    patch -p1 < ${WORKDIR}/gcov.patch && \
-    cd Source/Release && \
+    git checkout v2.4.1 && \
+    patch -p1 < ${WORKDIR}/fuzzing-2.4.1.patch && \
+    cd src/Release && \
     make CFLAGS="-fprofile-arcs -ftest-coverage" CPPFLAGS="-fprofile-arcs -ftest-coverage" CXXFLAGS="-fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" clean all $MAKE_OPT
 
 # Set up LightFTP for fuzzing
-RUN cd ${WORKDIR}/LightFTP-gcov/Source/Release && \
+RUN cd ${WORKDIR}/LightFTP-gcov/src/Release && \
     cp ${AFLNET}/tutorials/lightftp/fftp.conf ./ && \
     cp ${AFLNET}/tutorials/lightftp/ftpclean.sh ./
 

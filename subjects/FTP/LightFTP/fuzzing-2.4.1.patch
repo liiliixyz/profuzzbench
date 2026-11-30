@@ -1,0 +1,28 @@
+--- ../a/src/ftpserv.c	2026-11-15 21:29:21.000000000 +0800
++++ b/src/ftpserv.c	2026-11-28 09:15:37.239927240 +0800
+@@ -2446,6 +2446,9 @@
+                 __sync_sub_and_fetch(&g_threads, 1);
+                 sendstring_plaintext(client_socket, error451);
+             }
++            /* fuzzing: terminate the main thread when the child thread terminates */
++            pthread_join(th, NULL);
++            break;
+         }
+         else
+         {
+--- ../a/src/main.c	2026-11-15 21:29:21.000000000 +0800
++++ b/src/main.c	2026-11-28 09:15:37.241927302 +0800
+@@ -395,11 +395,8 @@
+             break;
+         }
+ 
+-        do
+-        {
+-            c = getc(stdin);
+-            sleep(1);
+-        } while ((c != 'q') && (c != 'Q'));
++        /* fuzzing: terminate the server when the main thread terminates */
++        pthread_join(thid, NULL);
+ 
+         break;
+     }

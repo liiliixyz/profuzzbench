@@ -1,0 +1,21 @@
+--- a/apps/openssl.c	2026-10-23 20:16:44.000000000 +0800
++++ b/apps/openssl.c	2026-11-28 13:58:10.308847223 +0800
+@@ -37,6 +37,9 @@
+ #include "apps.h"
+ #include "progs.h"
+ 
++/* fuzzing: deterministic RNG (fuzz-rand provider, see fuzz/fuzz_rand.c) */
++#include "../fuzz/fuzz_rand.c"
++
+ /*
+  * The LHASH callbacks ("hash" & "cmp") have been replaced by functions with
+  * the base prototypes (we cast each variable inside the function to the
+@@ -258,6 +261,8 @@
+     arg.argv = NULL;
+     arg.size = 0;
+ 
++    FuzzerSetRand();
++
+     /* Set up some of the environment. */
+     bio_in = dup_bio_in(FORMAT_TEXT);
+     bio_out = dup_bio_out(FORMAT_TEXT);
