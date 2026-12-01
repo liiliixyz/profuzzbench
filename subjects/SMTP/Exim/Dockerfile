@@ -70,10 +70,13 @@ RUN apt-get -y install \
     libdb-dev \
     libgdbm-dev
 
-# 2026-12-01 固化（11-29 遗留事项①）：Exim 4.99.1（tag exim-4.99.1）。
+# 2026-12-01 固化（11-29 遗留事项①）+ v2 no_fork（§3.2）：Exim 4.99.1（tag exim-4.99.1）。
 # 源码适配 = exim-4.99.1.patch（VM 工作树 git diff：getpid→42、store→malloc、
-# message_id 固定、running_status 标记），取代 38903fb 时代的 exim.patch（Local 增量）
-# 与 exim-rand.patch；工作树未改 log.c，故 exim-log-bug.patch 不再应用。
+# message_id 固定、running_status 标记，及 no_fork——daemon-accept 与投递 fork
+# 均内联化：连接由 AFL 启动器的直接子进程处理，单连接期间无孙进程，每进程恰
+# 服务一条连接后退出；动态观测依据 2026-12-01 pstree 前后对比，已记录于提交说明），
+# 取代 38903fb 时代的 exim.patch（Local 增量）与 exim-rand.patch；
+# 工作树未改 log.c，故 exim-log-bug.patch 不再应用。
 # Local 增量（EXIM_USER / DISABLE_TLS / USE_GDBM）改由 sed+append 生成，
 # 容器内依赖走 apt，不依赖 VM 的 ~/targets-latest/deps 解包库。
 # 运行时配置改由 run.sh 的 -C ${WORKDIR}/exim.conf 提供（冒烟链路同款 conf），

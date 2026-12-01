@@ -1,8 +1,20 @@
 diff --git a/src/src/daemon.c b/src/src/daemon.c
-index a31ef1e..f4ee07f 100644
+index a31ef1e..ef43aa0 100644
 --- a/src/src/daemon.c
 +++ b/src/src/daemon.c
-@@ -495,7 +495,7 @@ if (pid == 0)
+@@ -357,7 +357,10 @@ Now we can fork the accepting process; do a lookup tidy, just in case any
+ expansion above did a lookup. */
+ 
+ search_tidyup();
+-pid = exim_fork(US"daemon-accept");
++/* fuzzing no_fork (§3.2)：连接由本进程直接处理（AFL 启动器的直接子进程），
++   不 fork 孙进程；会话沿子分支原路径 exim_underbar_exit 结束 → 每进程恰服务一条连接。
++   动态观测依据：2026-12-01 pstree 显示 daemon-accept fork 出孙进程 handler（已记录）。 */
++pid = 0;
+ 
+ /* Handle the child process */
+ 
+@@ -495,7 +498,7 @@ if (pid == 0)
  
    DEBUG(D_any)
      debug_printf("Process %d is handling incoming connection from %s\n",
@@ -11,7 +23,7 @@ index a31ef1e..f4ee07f 100644
  
    /* Now disable debugging permanently if it's required only for the daemon
    process. */
-@@ -539,7 +539,7 @@ if (pid == 0)
+@@ -539,7 +542,7 @@ if (pid == 0)
      reset_point = store_mark();   /* Save current store high water point */
  
      DEBUG(D_any)
@@ -20,7 +32,17 @@ index a31ef1e..f4ee07f 100644
  
      /* Smtp_setup_msg() returns 0 on QUIT or if the call is from an
      unacceptable host or if an ACL "drop" command was triggered, -1 on
-@@ -1148,9 +1148,9 @@ daemon_client_sockname(struct sockaddr_un * sup, uschar ** sname)
+@@ -678,7 +681,8 @@ if (pid == 0)
+     If we are not root, we have to re-exec exim unless deliveries are being
+     done unprivileged. */
+ 
+-    else if (  (!f.queue_only_policy || f.queue_smtp)
++    else if (  0   /* fuzzing no_fork：抑制投递 fork（单连接期间无孙进程），消息留 spool */
++            && (!f.queue_only_policy || f.queue_smtp)
+             && !f.deliver_freeze)
+       {
+       pid_t dpid;
+@@ -1148,9 +1152,9 @@ daemon_client_sockname(struct sockaddr_un * sup, uschar ** sname)
  #ifdef EXIM_HAVE_ABSTRACT_UNIX_SOCKETS
  sup->sun_path[0] = 0;  /* Abstract local socket addr - Linux-specific? */
  return offsetof(struct sockaddr_un, sun_path) + 1
@@ -32,7 +54,7 @@ index a31ef1e..f4ee07f 100644
  return offsetof(struct sockaddr_un, sun_path)
    + snprintf(sup->sun_path, sizeof(sup->sun_path), "%s", CS *sname);
  #endif
-@@ -2357,7 +2357,7 @@ if (f.running_in_test_harness || write_pid)
+@@ -2357,7 +2361,7 @@ if (f.running_in_test_harness || write_pid)
    const enum pid_op operation = (f.running_in_test_harness
       || real_uid == root_uid
       || (real_uid == exim_uid && !override_pid_file_path)) ? PID_WRITE : PID_CHECK;
@@ -41,7 +63,7 @@ index a31ef1e..f4ee07f 100644
      DEBUG(D_any) debug_printf("%s pid file %s: %s\n", (operation == PID_WRITE) ? "write" : "check", pid_file_path, strerror(errno));
    }
  
-@@ -2424,7 +2424,7 @@ if (f.inetd_wait_mode)
+@@ -2424,7 +2428,7 @@ if (f.inetd_wait_mode)
  
    log_write(0, LOG_MAIN,
      "exim %s daemon started: pid=%ld, launched with listening socket, %s",
@@ -50,7 +72,7 @@ index a31ef1e..f4ee07f 100644
    set_process_info("daemon(%s): pre-listening socket", version_string);
  
    /* set up the timeout logic */
-@@ -2530,7 +2530,7 @@ else if (f.daemon_listen)
+@@ -2530,7 +2534,7 @@ else if (f.daemon_listen)
  
    log_write(0, LOG_MAIN,
      "exim %s daemon started: pid=%ld, %s, listening for %s",
@@ -59,7 +81,7 @@ index a31ef1e..f4ee07f 100644
    set_process_info("daemon(%s): %s, listening for %s",
      version_string, qinfo, big_buffer);
    }
-@@ -2540,7 +2540,7 @@ else	/* no listening sockets, only queue-runs */
+@@ -2540,7 +2544,7 @@ else	/* no listening sockets, only queue-runs */
    const uschar * s = describe_queue_runners();
    log_write(0, LOG_MAIN,
      "exim %s daemon started: pid=%ld, %s, not listening for SMTP",
@@ -68,7 +90,7 @@ index a31ef1e..f4ee07f 100644
    set_process_info("daemon(%s): %s, not listening", version_string, s);
    }
  
-@@ -2845,7 +2845,7 @@ for (;;)
+@@ -2845,7 +2849,7 @@ for (;;)
    if (sighup_seen)
      {
      log_write(0, LOG_MAIN, "pid %ld: SIGHUP received: re-exec daemon",
@@ -77,7 +99,7 @@ index a31ef1e..f4ee07f 100644
      close_daemon_sockets(daemon_notifier_fd, fd_polls, listen_socket_count);
      unlink_notifier_socket();
      ALARM_CLR(0);
-@@ -2854,7 +2854,7 @@ for (;;)
+@@ -2854,7 +2858,7 @@ for (;;)
      exim_nullstd();
      execv(CS exim_path, (char *const *)sighup_argv);
      log_write_die(0, LOG_MAIN, "pid %ld: exec of %s failed: %s",

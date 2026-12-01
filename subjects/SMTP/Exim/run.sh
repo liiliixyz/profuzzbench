@@ -27,9 +27,10 @@ if $(strstr $FUZZER "afl"); then
   cd $WORKDIR/${TARGET_DIR}
   cp ./src/build-Linux-x86_64/exim /usr/exim/bin/exim
 
-  # 2026-12-01 固化（11-30 冒烟实测命令行，exim-smoke/out-exim/fuzzer_stats）：
+  # 2026-12-01 固化（11-30 冒烟实测命令行，exim-smoke/out-exim/fuzzer_stats）+ v2 no_fork：
   #   -E -m none -t 5000 / -D 10000（daemon 启动等待）/ -K（SIGTERM 优雅终止）/
   #   -c clean（退出清理）/ -C exim.conf（冒烟同款运行时配置，含 keep_environment=ASAN_OPTIONS:AFL_*）
+  #   patch v2（no_fork）后：连接由本进程直接处理，每进程恰服务一条连接后自动退出
   timeout -k 0 --preserve-status $TIMEOUT /home/ubuntu/${FUZZER}/afl-fuzz -d -E -m none -t 5000 \
     -i ${INPUTS} -x ${WORKDIR}/smtp.dict -o $OUTDIR \
     -N tcp://127.0.0.1/25 -P SMTP -D 10000 -K -c ${WORKDIR}/clean \

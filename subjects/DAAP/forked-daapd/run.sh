@@ -25,7 +25,9 @@ if $(strstr $FUZZER "afl"); then
   # 2026-12-01 固化（11-29 遗留事项④ + 11-30 冒烟实测命令行 daap-smoke/out-owntone/fuzzer_stats）：
   #   - 免 root 依赖库路径用 DEPS_LIB 变量注入（VM：~/targets-latest/deps/usr-deps/usr/lib/x86_64-linux-gnu，
   #     容器内依赖走 apt 系统路径，DEPS_LIB 留空即可，不写死本机路径）
-  #   - -D 2500000（慢初始化目标：5s 全量启动等待）/ -W 2000 / -K（SIGTERM 优雅终止）
+  #   - -D 2500000（慢初始化目标：5s 全量启动等待）/ -K（SIGTERM 优雅终止）
+  #   - -W 20：-W 单位为毫秒且是"首响应等待"（aflnet.c poll_wait_msecs 原样传 poll()），
+  #     HTTP 类服务端不先说话，2000ms/次纯属首尾空等；待 A2 measure_baseline 推导后替换
   #   - -w webroot（htdocs）/ -c owntone.conf（冒烟同款运行时配置）
   if [ -n "${DEPS_LIB:-}" ]; then
     export LD_LIBRARY_PATH="${DEPS_LIB}:${LD_LIBRARY_PATH:-}"
@@ -37,7 +39,7 @@ if $(strstr $FUZZER "afl"); then
 
   timeout -k 0 --preserve-status $TIMEOUT /home/ubuntu/${FUZZER}/afl-fuzz -d -E -m none -t 20000 \
     -i ${INPUTS} -o $OUTDIR \
-    -N tcp://127.0.0.1/3689 -P DAAP-HTTP -D 2500000 -W 2000 -K \
+    -N tcp://127.0.0.1/3689 -P DAAP-HTTP -D 2500000 -W 20 -K \
     -- ${WORKDIR}/${TARGET_DIR}/src/owntone \
     -d 0 -c ${WORKDIR}/owntone.conf -f -w ${WORKDIR}/${TARGET_DIR}/htdocs
 
