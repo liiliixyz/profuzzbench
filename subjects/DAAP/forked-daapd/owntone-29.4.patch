@@ -1,0 +1,160 @@
+--- a/configure.ac
++++ b/configure.ac
+@@ -255,7 +255,7 @@
+ dnl libav/ffmpeg requires many feature checks
+ OWNTONE_MODULES_CHECK([OWNTONE], [LIBAV],
+ 	[libavformat$LIBAV libavcodec$LIBAV libavutil$LIBAV libavfilter$LIBAV],
+-	[av_init_packet], [libavcodec/avcodec.h],
++	[av_packet_alloc], [libavcodec/avcodec.h],
+ 	[dnl Checks for misc libav and ffmpeg API differences
+ 	 AC_MSG_CHECKING([whether libav libraries are ffmpeg])
+ 	 AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <libavcodec/avcodec.h>
+--- a/sqlext/sqlext.c
++++ b/sqlext/sqlext.c
+@@ -52,8 +52,8 @@
+ #include <unictype.h>
+ #include <unicase.h>
+ 
+-#include <sqlite3ext.h>
+-SQLITE_EXTENSION_INIT1
++/* fuzzing: static link, direct sqlite calls */
++#include <sqlite3.h>
+ 
+ 
+ /* ============ Fast Unicode case folding and diacritics removal ============ */
+@@ -527,7 +527,7 @@
+ int
+ sqlite3_extension_init(sqlite3 *db, char **pzErrMsg, const sqlite3_api_routines *pApi)
+ {
+-  SQLITE_EXTENSION_INIT2(pApi);
++  (void)pApi; /* fuzzing: no api indirection */
+   const char *errmsg = NULL;
+   int ret;
+ 
+--- a/src/Makefile.am
++++ b/src/Makefile.am
+@@ -140,6 +140,7 @@
+ 	outputs/plist_wrap.h \
+ 	$(LIBWEBSOCKETS_SRC) \
+ 	$(GPERF_SRC) \
++	../sqlext/sqlext.c \
+ 	$(LEXER_SRC) $(PARSER_SRC)
+ 
+ # This should ensure the headers are built first. automake knows how to make
+--- a/src/db.c
++++ b/src/db.c
+@@ -42,6 +42,9 @@
+ 
+ #include <sqlite3.h>
+ 
++/* fuzzing: statically linked sqlext */
++int sqlite3_extension_init(sqlite3 *db, char **pzErrMsg, const sqlite3_api_routines *pApi);
++
+ #include "conffile.h"
+ #include "logger.h"
+ #include "cache.h"
+@@ -6963,7 +6966,7 @@
+       return -1;
+     }
+ 
+-  ret = sqlite3_load_extension(hdl, db_sqlite_ext_path, NULL, &errmsg);
++  ret = sqlite3_extension_init(hdl, &errmsg, NULL);
+   if (ret != SQLITE_OK)
+     {
+       DPRINTF(E_LOG, L_DB, "Could not load SQLite extension: %s\n", errmsg);
+--- a/src/httpd.c
++++ b/src/httpd.c
+@@ -1332,6 +1332,10 @@
+       evbuffer_free(save);
+     }
+ 
++  /* fuzzing: terminate HTTP body with CRLF for protocol feedback */
++  if (hreq->out_body)
++    evbuffer_add(hreq->out_body, "\r\n", 2);
++
+   httpd_send(hreq, HTTPD_REPLY_COMPLETE, code, reason, NULL, NULL);
+ }
+ 
+--- a/src/main.c
++++ b/src/main.c
+@@ -240,7 +240,7 @@
+   int i;
+   int ret;
+ 
+-  srand((unsigned int)time(NULL));
++  srand(0);
+ 
+   lib = cfg_getsec(cfg, "library");
+ 
+--- a/src/misc.c
++++ b/src/misc.c
+@@ -2009,7 +2009,7 @@
+   int err;
+ 
+   CHECK_ERR(L_MISC, pthread_mutexattr_init(&mattr));
+-  CHECK_ERR(L_MISC, pthread_mutexattr_settype(&mattr, PTHREAD_MUTEX_ERRORCHECK));
++  //CHECK_ERR(L_MISC, pthread_mutexattr_settype(&mattr, PTHREAD_MUTEX_ERRORCHECK));
+   err = pthread_mutex_init(mutex, &mattr);
+   CHECK_ERR(L_MISC, pthread_mutexattr_destroy(&mattr));
+ 
+@@ -2085,7 +2085,7 @@
+ 
+   now = time(NULL);
+ 
+-  srand((unsigned int)now);
++  srand(0);
+ 
+   for (i = 0; i < ARRAY_SIZE(uuid); i++)
+     {
+--- a/src/outputs/airplay.c
++++ b/src/outputs/airplay.c
+@@ -1572,7 +1572,7 @@
+   uuid_make(session->session_uuid);
+   uuid_make(session->group_uuid);
+ 
+-  gcry_randomize(&session->session_id, sizeof(session->session_id), GCRY_STRONG_RANDOM);
++  memset(&session->session_id, 0, sizeof(session->session_id));
+ 
+   ret = snprintf(session->session_url, sizeof(session->session_url), (family == AF_INET) ? "rtsp://%s/%u" : "rtsp://[%s]/%u", address, session->session_id);
+   if ((ret < 0) || (ret >= sizeof(session->session_url)))
+--- a/src/outputs/rtp_common.c
++++ b/src/outputs/rtp_common.c
+@@ -72,14 +72,14 @@
+ 
+   CHECK_NULL(L_PLAYER, session = calloc(1, sizeof(struct rtp_session)));
+ 
+-  gcry_randomize(&session->pos, sizeof(session->pos), GCRY_STRONG_RANDOM);
+-  gcry_randomize(&session->seqnum, sizeof(session->seqnum), GCRY_STRONG_RANDOM);
++  memset(&session->pos, 0, sizeof(session->pos));
++  memset(&session->seqnum, 0, sizeof(session->seqnum));
+ 
+   // ssrc_id is zero if it's a ptp session
+   if (ptp_clock_id)
+     session->ptp_clock_id = ptp_clock_id;
+   else
+-    gcry_randomize(&session->ssrc_id, sizeof(session->ssrc_id), GCRY_STRONG_RANDOM);
++    memset(&session->ssrc_id, 0, sizeof(session->ssrc_id));
+ 
+   if (quality)
+     session->quality = *quality;
+--- a/src/rng.c
++++ b/src/rng.c
+@@ -59,7 +59,7 @@
+   int32_t val;
+   int i;
+ 
+-  gcry_randomize(&ctx->seed, sizeof(ctx->seed), GCRY_STRONG_RANDOM);
++  memset(&ctx->seed, 0, sizeof(ctx->seed));
+ 
+   /* Load the shuffle array - first 8 iterations discarded */
+   for (i = sizeof(ctx->iv) / sizeof(ctx->iv[0]) + 7; i >= 0; i--)
+--- a/src/transcode.c
++++ b/src/transcode.c
+@@ -1348,6 +1348,7 @@
+       return ret;
+     }
+ 
++  (*dec_ctx)->thread_count = 1;  /* fuzzing: single-threaded decode */
+   ret = avcodec_open2(*dec_ctx, NULL, NULL);
+   if (ret < 0)
+     {

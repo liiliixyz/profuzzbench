@@ -3,7 +3,7 @@ FROM ubuntu:20.04
 # Install common dependencies
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get -y update && \
-    apt-get -y install sudo \ 
+    apt-get -y install sudo \
     apt-utils \
     build-essential \
     openssl \
@@ -12,6 +12,7 @@ RUN apt-get -y update && \
     git \
     autoconf \
     libgnutls28-dev \
+    libssl-dev \
     llvm \
     python3-pip \
     nano \
@@ -57,7 +58,6 @@ ENV AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1 \
     AFL_SKIP_CPUFREQ=1 \
     AFL_NO_AFFINITY=1
 
-
 RUN mkdir $WORKDIR
 
 USER root
@@ -73,62 +73,56 @@ RUN apt-get -y update && \
     libcurl4-openssl-dev avahi-daemon
 USER ubuntu
 
-COPY --chown=ubuntu:ubuntu forked-daapd.patch ${WORKDIR}/forked-daapd.patch
-COPY --chown=ubuntu:ubuntu forked-daapd-gcov.patch ${WORKDIR}/forked-daapd-gcov.patch
-
+# 2026-12-01 固化（11-29 遗留事项①）：OwnTone 29.4（原 forked-daapd，上游已改名 owntone/owntone-server）。
+# 源码适配 = owntone-29.4.patch（VM 工作树 vs 29.4 官方 tarball，11 文件：
+# ffmpeg 7 API 兼容、sqlext 静态链接、随机源固定、单线程解码、HTTP body CRLF 等）。
+# 38903fb/2ca10d9 时代的旧 patch（forked-daapd.patch 等）保留在目录中供旧版构建，本镜像不再使用。
+# 容器内依赖走 apt（免 root 的 VM 环境才需要 ~/targets-latest/deps 解包库——见 run.sh 的 DEPS_LIB 变量）。
+COPY --chown=ubuntu:ubuntu owntone-29.4.patch ${WORKDIR}/owntone-29.4.patch
+COPY --chown=ubuntu:ubuntu owntone.conf ${WORKDIR}/owntone.conf
 
 # Set up environment variables for ASAN
 env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_after_return=1:detect_container_overflow=0:poison_array_cookie=0:malloc_fill_byte=0:max_malloc_fill_size=16777216'
 
-# Download and compile forked-daapd for fuzzing
-RUN cd $WORKDIR && \
-    git clone https://github.com/ejurgensen/forked-daapd.git && \
-    cd forked-daapd && \
-    git checkout 2ca10d9 && \
-    patch -p1 < $WORKDIR/forked-daapd.patch && \
+# Download, compile and install OwnTone 29.4 for fuzzing
+# configure 参数对齐 VM 实测（owntone-29.4/build-config.done 时代 config.log）：
+#   --prefix/--sysconfdir/--localstatedir + --with-owntone-user/group；旧版的 --disable-* 系列与
+#   静态链接为 2ca10d9 时代依赖缺口的 workaround，29.4 全功能依赖 apt 可满足，不再携带。
+RUN cd ${WORKDIR} && \
+    git clone https://github.com/owntone/owntone-server.git owntone-29.4 && \
+    cd owntone-29.4 && \
+    git checkout 29.4 && \
+    patch -p1 < ${WORKDIR}/owntone-29.4.patch && \
     autoreconf -i && \
-    CC=$AFLNET/afl-clang-fast CFLAGS="-DSQLITE_CORE" ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var  --disable-mpd --disable-itunes --disable-lastfm --disable-spotify --disable-verification  --disable-shared --enable-static && \
-    AFL_USE_ASAN=1 make -C src/ SMARTPL2SQL.c SMARTPL.c DAAP2SQL.c DAAPLexer.c RSPLexer.c RSP2SQL.c && \
-    AFL_USE_ASAN=1 make clean all $MAKE_OPT
+    CC=$AFLNET/afl-clang-fast ./configure \
+      --prefix=${WORKDIR}/owntone-29.4/install \
+      --sysconfdir=${WORKDIR}/owntone-29.4/install/etc \
+      --localstatedir=${WORKDIR}/owntone-29.4/install/var \
+      --with-owntone-user=ubuntu --with-owntone-group=ubuntu && \
+    AFL_USE_ASAN=1 make $MAKE_OPT
 
-# Download and compile forked-daapd for code coverage analysis
-RUN cd $WORKDIR && \
-    git clone https://github.com/ejurgensen/forked-daapd.git forked-daapd-gcov && \
-    cd forked-daapd-gcov && \
-    git checkout 2ca10d9 && \
-    patch -p1 < $WORKDIR/forked-daapd.patch && \
-    patch -p1 < $WORKDIR/forked-daapd-gcov.patch && \
+# Download and compile OwnTone 29.4 for coverage analysis
+RUN cd ${WORKDIR} && \
+    git clone https://github.com/owntone/owntone-server.git owntone-29.4-gcov && \
+    cd owntone-29.4-gcov && \
+    git checkout 29.4 && \
+    patch -p1 < ${WORKDIR}/owntone-29.4.patch && \
     autoreconf -i && \
-    CFLAGS="-DSQLITE_CORE -fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var  --disable-mpd --disable-itunes --disable-lastfm --disable-spotify --disable-verification  --disable-shared --enable-static && \
-    make -C src/ SMARTPL2SQL.c SMARTPL.c DAAP2SQL.c DAAPLexer.c RSPLexer.c RSP2SQL.c && \
-    make clean all $MAKE_OPT
+    CFLAGS="-fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" ./configure \
+      --prefix=${WORKDIR}/owntone-29.4-gcov/install \
+      --sysconfdir=${WORKDIR}/owntone-29.4-gcov/install/etc \
+      --localstatedir=${WORKDIR}/owntone-29.4-gcov/install/var \
+      --with-owntone-user=ubuntu --with-owntone-group=ubuntu && \
+    make $MAKE_OPT
 
-
-# Setting up the environment using root account
-USER root
-
-RUN touch /var/log/forked-daapd.log && \
-    chown ubuntu.root /var/log/forked-daapd.log
-
-RUN touch /var/run/forked-daapd.pid && \
-    chown ubuntu.root /var/run/forked-daapd.pid
-
-RUN update-rc.d avahi-daemon defaults
-
-RUN mkdir /usr/share/forked-daapd/ && \
-    cp -R $WORKDIR/forked-daapd/htdocs /usr/share/forked-daapd/htdocs
-
-RUN ln -s $WORKDIR/MP3 /tmp/MP3
-
-#The script needs to launch dbus and avahi-daemon using sudo
-RUN echo "ALL ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
-
-# Switch back to ubuntu account
+# 运行时数据目录（owntone.conf 中 db_path/logfile 指向 ${WORKDIR}/db、${WORKDIR}/log）
 USER ubuntu
-RUN mkdir ${WORKDIR}/db
+RUN mkdir ${WORKDIR}/db ${WORKDIR}/log
+
+# 2026-12-01：去掉旧版 dbus/avahi-daemon 启动依赖——11-30 冒烟（daap-smoke，3689 直连）
+# 已验证 DAAP 端口直连无需 mDNS 发现；sudo NOPASSWD 与 /var/log、/var/run touch 段随之移除。
 
 COPY --chown=ubuntu:ubuntu in-daap ${WORKDIR}/in-daap
 COPY --chown=ubuntu:ubuntu cov_script.sh ${WORKDIR}/cov_script
 COPY --chown=ubuntu:ubuntu run.sh ${WORKDIR}/run
 COPY --chown=ubuntu:ubuntu MP3 ${WORKDIR}/MP3
-COPY --chown=ubuntu:ubuntu forked-daapd.conf ${WORKDIR}/forked-daapd.conf

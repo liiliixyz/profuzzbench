@@ -11,24 +11,6 @@ strstr() {
   return 0
 }
 
-#Network deamons needed by forked-daapd
-sudo /etc/init.d/dbus start
-sudo /etc/init.d/avahi-daemon start
-
-sudo /etc/init.d/dbus status
-if [ $? -ne 0 ]
-then
-  echo "Unable to run DBUS"
-  exit 1
-fi
-
-sudo /etc/init.d/avahi-daemon status
-if [ $? -ne 0 ]
-then
-  echo "Unable to run AVAHI daemon"
-  exit 1
-fi
-
 #Commands for afl-based fuzzers (e.g., aflnet, aflnwe)
 if $(strstr $FUZZER "afl"); then
 
@@ -37,14 +19,27 @@ if $(strstr $FUZZER "afl"); then
     source ${WORKDIR}/run-${FUZZER}
   fi
 
-  TARGET_DIR=${TARGET_DIR:-"forked-daapd"}
+  TARGET_DIR=${TARGET_DIR:-"owntone-29.4"}
   INPUTS=${INPUTS:-${WORKDIR}"/in-daap"}
+
+  # 2026-12-01 固化（11-29 遗留事项④ + 11-30 冒烟实测命令行 daap-smoke/out-owntone/fuzzer_stats）：
+  #   - 免 root 依赖库路径用 DEPS_LIB 变量注入（VM：~/targets-latest/deps/usr-deps/usr/lib/x86_64-linux-gnu，
+  #     容器内依赖走 apt 系统路径，DEPS_LIB 留空即可，不写死本机路径）
+  #   - -D 2500000（慢初始化目标：5s 全量启动等待）/ -W 2000 / -K（SIGTERM 优雅终止）
+  #   - -w webroot（htdocs）/ -c owntone.conf（冒烟同款运行时配置）
+  if [ -n "${DEPS_LIB:-}" ]; then
+    export LD_LIBRARY_PATH="${DEPS_LIB}:${LD_LIBRARY_PATH:-}"
+  fi
 
   #Step-1. Do Fuzzing
   #Move to fuzzing folder
   cd $WORKDIR
 
-  timeout -k 0 --preserve-status $TIMEOUT /home/ubuntu/${FUZZER}/afl-fuzz -d -i ${INPUTS} -o $OUTDIR -N tcp://127.0.0.1/3689 $OPTIONS ${WORKDIR}/${TARGET_DIR}/src/forked-daapd -d 0 -c ${WORKDIR}/forked-daapd.conf -f
+  timeout -k 0 --preserve-status $TIMEOUT /home/ubuntu/${FUZZER}/afl-fuzz -d -E -m none -t 20000 \
+    -i ${INPUTS} -o $OUTDIR \
+    -N tcp://127.0.0.1/3689 -P DAAP-HTTP -D 2500000 -W 2000 -K \
+    -- ${WORKDIR}/${TARGET_DIR}/src/owntone \
+    -d 0 -c ${WORKDIR}/owntone.conf -f -w ${WORKDIR}/${TARGET_DIR}/htdocs
 
   STATUS=$?
 
@@ -61,7 +56,7 @@ if $(strstr $FUZZER "afl"); then
     cov_script ${WORKDIR}/${OUTDIR}/ 3689 ${SKIPCOUNT} ${WORKDIR}/${OUTDIR}/cov_over_time.csv 1
   fi
 
-  cd $WORKDIR/forked-daapd-gcov
+  cd $WORKDIR/owntone-29.4-gcov
   gcovr -r . --html --html-details -o index.html
   mkdir ${WORKDIR}/${OUTDIR}/cov_html/
   cp *.html ${WORKDIR}/${OUTDIR}/cov_html/

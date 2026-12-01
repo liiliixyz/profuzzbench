@@ -3,7 +3,7 @@ FROM ubuntu:20.04
 # Install common dependencies
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get -y update && \
-    apt-get -y install sudo \ 
+    apt-get -y install sudo \
     apt-utils \
     build-essential \
     openssl \
@@ -58,7 +58,6 @@ ENV AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1 \
     AFL_SKIP_CPUFREQ=1 \
     AFL_NO_AFFINITY=1
 
-
 RUN mkdir $WORKDIR
 
 USER root
@@ -71,40 +70,45 @@ RUN apt-get -y install \
     libdb-dev \
     libgdbm-dev
 
-COPY --chown=ubuntu:ubuntu exim.patch ${WORKDIR}/exim.patch
-COPY --chown=ubuntu:ubuntu exim-rand.patch ${WORKDIR}/exim-rand.patch
-COPY --chown=ubuntu:ubuntu exim-log-bug.patch ${WORKDIR}/exim-log-bug.patch
-COPY --chown=ubuntu:ubuntu exim.configure.patch ${WORKDIR}/exim.configure.patch
+# 2026-12-01 固化（11-29 遗留事项①）：Exim 4.99.1（tag exim-4.99.1）。
+# 源码适配 = exim-4.99.1.patch（VM 工作树 git diff：getpid→42、store→malloc、
+# message_id 固定、running_status 标记），取代 38903fb 时代的 exim.patch（Local 增量）
+# 与 exim-rand.patch；工作树未改 log.c，故 exim-log-bug.patch 不再应用。
+# Local 增量（EXIM_USER / DISABLE_TLS / USE_GDBM）改由 sed+append 生成，
+# 容器内依赖走 apt，不依赖 VM 的 ~/targets-latest/deps 解包库。
+# 运行时配置改由 run.sh 的 -C ${WORKDIR}/exim.conf 提供（冒烟链路同款 conf），
+# exim.configure.patch（38903fb 版 /usr/exim/configure 补丁）不再应用。
+COPY --chown=ubuntu:ubuntu exim-4.99.1.patch ${WORKDIR}/exim-4.99.1.patch
+COPY --chown=ubuntu:ubuntu exim.conf ${WORKDIR}/exim.conf
 
 # Set up environment variables for ASAN
 env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_after_return=1:detect_container_overflow=0:poison_array_cookie=0:malloc_fill_byte=0:max_malloc_fill_size=16777216'
 
-# Download, compile and install Exim for fuzzing
+# Download, compile and install Exim 4.99.1 for fuzzing
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/Exim/exim && \
+    git clone https://github.com/Exim/exim.git && \
     cd exim && \
-    git checkout 38903fb && \
-    patch -p1 < ${WORKDIR}/exim-rand.patch && \
-    patch -p1 < ${WORKDIR}/exim-log-bug.patch && \
-    cd src; mkdir Local; cp src/EDITME Local/Makefile && \
-    cd Local; patch -p1 < ${WORKDIR}/exim.patch; cd .. && \
+    git checkout exim-4.99.1 && \
+    patch -p1 < ${WORKDIR}/exim-4.99.1.patch && \
+    cd src && mkdir Local && cp src/EDITME Local/Makefile && cd Local && \
+    sed -i 's/^EXIM_USER=$/EXIM_USER=ubuntu/' Makefile && \
+    printf '\n# ===== fuzzing local settings (2026-11-30 工作树固化) =====\nDISABLE_TLS=yes\nUSE_GDBM=yes\n' >> Makefile && \
+    cd .. && \
     AFL_USE_ASAN=1 make CC=afl-clang-fast clean all install $MAKE_OPT
 
-# Download and compile Exim for coverage analysis
+# Download and compile Exim 4.99.1 for coverage analysis
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/Exim/exim exim-gcov && \
+    git clone https://github.com/Exim/exim.git exim-gcov && \
     cd exim-gcov && \
-    git checkout 38903fb && \
-    patch -p1 < ${WORKDIR}/exim-rand.patch && \
-    patch -p1 < ${WORKDIR}/exim-log-bug.patch && \
-    cd src; mkdir Local; cp src/EDITME Local/Makefile && \
-    cd Local; patch -p1 < ${WORKDIR}/exim.patch; cd .. && \
+    git checkout exim-4.99.1 && \
+    patch -p1 < ${WORKDIR}/exim-4.99.1.patch && \
+    cd src && mkdir Local && cp src/EDITME Local/Makefile && cd Local && \
+    sed -i 's/^EXIM_USER=$/EXIM_USER=ubuntu/' Makefile && \
+    printf '\n# ===== fuzzing local settings (2026-11-30 工作树固化) =====\nDISABLE_TLS=yes\nUSE_GDBM=yes\n' >> Makefile && \
+    cd .. && \
     make CFLAGS="-fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" LFLAGS+="-lgcov --coverage" clean all $MAKE_OPT
 
-# Configure exim
-RUN cd /usr/exim && \
-    patch -p1 < ${WORKDIR}/exim.configure.patch && \
-    chmod 1777 /var/mail
+RUN chmod 1777 /var/mail
 
 ENV PATH="/usr/exim/bin:${PATH}"
 

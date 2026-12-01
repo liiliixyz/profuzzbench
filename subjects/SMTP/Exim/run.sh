@@ -15,7 +15,7 @@ strstr() {
 if $(strstr $FUZZER "afl"); then
 
   TARGET_DIR=${TARGET_DIR:-"exim"}
-  INPUTS=${WORKDIR}/in-smtp
+  INPUTS=${INPUTS:-${WORKDIR}"/in-smtp"}
 
   # Run fuzzer-specific commands (if any)
   if [ -e ${WORKDIR}/run-${FUZZER} ]; then
@@ -26,7 +26,15 @@ if $(strstr $FUZZER "afl"); then
   #Move to fuzzing folder
   cd $WORKDIR/${TARGET_DIR}
   cp ./src/build-Linux-x86_64/exim /usr/exim/bin/exim
-  timeout -k 0 --preserve-status $TIMEOUT /home/ubuntu/${FUZZER}/afl-fuzz -d -i ${INPUTS} -x ${WORKDIR}/smtp.dict -o $OUTDIR -N tcp://127.0.0.1/25 $OPTIONS -c ${WORKDIR}/clean exim -bd -d -oX 25 -oP /var/lock/exim.pid
+
+  # 2026-12-01 固化（11-30 冒烟实测命令行，exim-smoke/out-exim/fuzzer_stats）：
+  #   -E -m none -t 5000 / -D 10000（daemon 启动等待）/ -K（SIGTERM 优雅终止）/
+  #   -c clean（退出清理）/ -C exim.conf（冒烟同款运行时配置，含 keep_environment=ASAN_OPTIONS:AFL_*）
+  timeout -k 0 --preserve-status $TIMEOUT /home/ubuntu/${FUZZER}/afl-fuzz -d -E -m none -t 5000 \
+    -i ${INPUTS} -x ${WORKDIR}/smtp.dict -o $OUTDIR \
+    -N tcp://127.0.0.1/25 -P SMTP -D 10000 -K -c ${WORKDIR}/clean \
+    -- ${WORKDIR}/${TARGET_DIR}/src/build-Linux-x86_64/exim \
+    -bd -d -oX 25 -oP ${WORKDIR}/exim.pid -C ${WORKDIR}/exim.conf
 
   STATUS=$?
 
@@ -52,7 +60,7 @@ if $(strstr $FUZZER "afl"); then
   mkdir ${WORKDIR}/${TARGET_DIR}/${OUTDIR}/cov_html/
   cp *.html ${WORKDIR}/${TARGET_DIR}/${OUTDIR}/cov_html/
 
-  #Step-4. Save the result to the ${WORKDIR} folder
+  #Step-3. Save the result to the ${WORKDIR} folder
   #Tar all results to a file
   cd ${WORKDIR}/${TARGET_DIR}
   tar -zcvf ${WORKDIR}/${OUTDIR}.tar.gz ${OUTDIR}
