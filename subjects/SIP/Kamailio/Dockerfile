@@ -21,6 +21,7 @@ RUN apt-get -y update && \
     gdb \
     netcat \
     strace \
+    libcap-dev \
     wget
 
 # Add a new user ubuntu, pass: ubuntu
