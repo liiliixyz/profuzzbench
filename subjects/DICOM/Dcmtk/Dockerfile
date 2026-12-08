@@ -65,17 +65,17 @@ RUN mkdir $WORKDIR
 USER root
 RUN apt-get -y install cmake
 
-COPY --chown=ubuntu:ubuntu fuzzing.patch ${WORKDIR}/fuzzing.patch
+COPY --chown=ubuntu:ubuntu fuzzing-3.7.1.patch ${WORKDIR}/fuzzing-3.7.1.patch
 COPY --chown=ubuntu:ubuntu normal.patch ${WORKDIR}/normal.patch
 
 # Set up environment variables for ASAN
 env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_after_return=1:detect_container_overflow=0:poison_array_cookie=0:malloc_fill_byte=0:max_malloc_fill_size=16777216'
 
 # Download and compile Dcmtk for fuzzing
+COPY --chown=ubuntu:ubuntu dcmtk-3.7.1.tar.gz ${WORKDIR}/dcmtk-3.7.1.tar.gz
 RUN cd $WORKDIR && \
-    git clone https://github.com/DCMTK/dcmtk && \
+    mkdir -p dcmtk && tar -xzf dcmtk-3.7.1.tar.gz -C dcmtk --strip-components=1 && \
     cd dcmtk && \
-    git checkout DCMTK-3.7.1 && \
     patch -p1 < $WORKDIR/fuzzing-3.7.1.patch && \
     mkdir build && cd build && \
     cmake -DCMAKE_C_COMPILER=afl-clang-fast -DCMAKE_CXX_COMPILER=afl-clang-fast++ -DCMAKE_C_FLAGS="-g -O1 -fsanitize=address" -DCMAKE_CXX_FLAGS="-g -O1 -fsanitize=address" .. && \
@@ -84,9 +84,8 @@ RUN cd $WORKDIR && \
 
 # Download and compile Dcmtk for coverage analysis
 RUN cd $WORKDIR && \
-    git clone https://github.com/DCMTK/dcmtk dcmtk-gcov && \
+    mkdir -p dcmtk-gcov && tar -xzf dcmtk-3.7.1.tar.gz -C dcmtk-gcov --strip-components=1 && \
     cd dcmtk-gcov && \
-    git checkout DCMTK-3.7.1 && \
     patch -p1 < $WORKDIR/fuzzing-3.7.1.patch && \
     mkdir build && cd build && \
     cmake -G"Unix Makefiles" .. -DCMAKE_C_FLAGS="-g -O1 -fprofile-arcs -ftest-coverage" -DCMAKE_CXX_FLAGS="-g -O1 -fprofile-arcs -ftest-coverage" && \

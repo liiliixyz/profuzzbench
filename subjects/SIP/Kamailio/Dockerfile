@@ -68,35 +68,34 @@ RUN apt-get -y install \
     flex
 USER ubuntu
 
-COPY --chown=ubuntu:ubuntu kamailio.patch ${WORKDIR}/kamailio.patch
+COPY --chown=ubuntu:ubuntu kamailio-6.1.6.patch ${WORKDIR}/kamailio-6.1.6.patch
 COPY --chown=ubuntu:ubuntu pjsip.patch ${WORKDIR}/pjsip.patch
 
 # Set up environment variables for ASAN
 env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_after_return=1:detect_container_overflow=0:poison_array_cookie=0:malloc_fill_byte=0:max_malloc_fill_size=16777216'
 
 # Download and compile Kamalio for fuzzing
+COPY --chown=ubuntu:ubuntu kamailio-6.1.6.tar.gz ${WORKDIR}/kamailio-6.1.6.tar.gz
+COPY --chown=ubuntu:ubuntu pjproject-bba95b8.tar ${WORKDIR}/pjproject-bba95b8.tar
 RUN cd $WORKDIR && \
-    git clone https://github.com/kamailio/kamailio.git && \
+    mkdir -p kamailio && tar -xzf kamailio-6.1.6.tar.gz -C kamailio --strip-components=1 && \
     cd kamailio && \
-    git checkout 6.1.6 && \
     patch -p1 < $WORKDIR/kamailio-6.1.6.patch && \
     CC=afl-clang-fast make MEMPKG=sys cfg && \
     AFL_USE_ASAN=1 CC=afl-clang-fast make all $MAKE_OPT
 
 # Build SIP client to simulate the callee
 RUN cd $WORKDIR && \
-    git clone https://github.com/pjsip/pjproject.git && \
+    mkdir -p pjproject && tar -xf pjproject-bba95b8.tar -C pjproject --strip-components=1 && \
     cd pjproject && \
-    git checkout bba95b8 && \
     patch -p1 < $WORKDIR/pjsip.patch && \
     ./configure && \
     make dep && make clean && make $MAKE_OPT
 
 # Download and compile Kamalio for code coverage analysis
 RUN cd $WORKDIR && \
-    git clone https://github.com/kamailio/kamailio.git kamailio-gcov && \
+    mkdir -p kamailio-gcov && tar -xzf kamailio-6.1.6.tar.gz -C kamailio-gcov --strip-components=1 && \
     cd kamailio-gcov && \
-    git checkout 6.1.6 && \
     patch -p1 < $WORKDIR/kamailio-6.1.6.patch && \
     make CC_EXTRA_OPTS="-fprofile-arcs -ftest-coverage" LD_EXTRA_OPTS="-fprofile-arcs -ftest-coverage" MEMPKG=sys cfg && \
     make CC_EXTRA_OPTS="-fprofile-arcs -ftest-coverage" LD_EXTRA_OPTS="-fprofile-arcs -ftest-coverage" all $MAKE_OPT

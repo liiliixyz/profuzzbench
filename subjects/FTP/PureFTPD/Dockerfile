@@ -73,10 +73,10 @@ USER ubuntu
 env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_after_return=1:detect_container_overflow=0:poison_array_cookie=0:malloc_fill_byte=0:max_malloc_fill_size=16777216'
 
 # Set up PureFTPD for fuzzing
+COPY --chown=ubuntu:ubuntu pure-ftpd-1.0.54.tar.gz ${WORKDIR}/pure-ftpd-1.0.54.tar.gz
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/jedisct1/pure-ftpd.git && \
+    mkdir -p pure-ftpd && tar -xzf pure-ftpd-1.0.54.tar.gz -C pure-ftpd --strip-components=1 && \
     cd pure-ftpd && \
-    git checkout 1.0.54 && \
     patch -p1 < ${WORKDIR}/fuzzing.patch && \
     ./autogen.sh && \
     CC="afl-clang-fast" CXX="afl-clang-fast++" CFLAGS="-fsanitize=address -g -O0" CXXFLAGS="-fsanitize=address -g -O0" LDFLAGS="-fsanitize=address" ./configure --without-privsep -without-capabilities && \
@@ -84,9 +84,8 @@ RUN cd ${WORKDIR} && \
 
 # Set up PureFTPD for coverage analysis
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/jedisct1/pure-ftpd.git pure-ftpd-gcov && \
+    mkdir -p pure-ftpd-gcov && tar -xzf pure-ftpd-1.0.54.tar.gz -C pure-ftpd-gcov --strip-components=1 && \
     cd pure-ftpd-gcov && \
-    git checkout 1.0.54 && \
     patch -p1 < ${WORKDIR}/gcov.patch && \
     ./autogen.sh && \
     CFLAGS="-fprofile-arcs -ftest-coverage" CPPFLAGS="-fprofile-arcs -ftest-coverage" CXXFLAGS="-fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" ./configure --without-privsep -without-capabilities && \

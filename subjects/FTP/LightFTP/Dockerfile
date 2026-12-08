@@ -70,10 +70,10 @@ COPY --chown=ubuntu:ubuntu gcov.patch ${WORKDIR}/gcov.patch
 env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_after_return=1:detect_container_overflow=0:poison_array_cookie=0:malloc_fill_byte=0:max_malloc_fill_size=16777216'
 
 # Download and compile LightFTP for fuzzing
+COPY --chown=ubuntu:ubuntu LightFTP-2.4.1.tar.gz ${WORKDIR}/LightFTP-2.4.1.tar.gz
 RUN cd $WORKDIR && \
-    git clone https://github.com/hfiref0x/LightFTP.git && \
+    mkdir -p LightFTP && tar -xzf LightFTP-2.4.1.tar.gz -C LightFTP --strip-components=1 && \
     cd LightFTP && \
-    git checkout v2.4.1 && \
     patch -p1 < ${WORKDIR}/fuzzing-2.4.1.patch && \
     cd src/Release && \
     AFL_USE_ASAN=1 CC=afl-clang-fast CFLAGS="-g -O0 -fsanitize=address" make clean all $MAKE_OPT
@@ -87,9 +87,8 @@ RUN cd ${WORKDIR}/LightFTP/src/Release && \
 
 # Download and compile LightFTP for coverage analysis
 RUN cd $WORKDIR && \
-    git clone https://github.com/hfiref0x/LightFTP.git LightFTP-gcov && \
+    mkdir -p LightFTP-gcov && tar -xzf LightFTP-2.4.1.tar.gz -C LightFTP-gcov --strip-components=1 && \
     cd LightFTP-gcov && \
-    git checkout v2.4.1 && \
     patch -p1 < ${WORKDIR}/fuzzing-2.4.1.patch && \
     cd src/Release && \
     make CFLAGS="-fprofile-arcs -ftest-coverage" CPPFLAGS="-fprofile-arcs -ftest-coverage" CXXFLAGS="-fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" clean all $MAKE_OPT

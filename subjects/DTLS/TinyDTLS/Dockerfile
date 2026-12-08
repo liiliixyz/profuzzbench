@@ -68,8 +68,9 @@ COPY --chown=ubuntu:ubuntu gcov.patch ${WORKDIR}/gcov.patch
 env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_after_return=1:detect_container_overflow=0:poison_array_cookie=0:malloc_fill_byte=0:max_malloc_fill_size=16777216'
 
 # Download and compile TinyDTLS for fuzzing
+COPY --chown=ubuntu:ubuntu tinydtls-master.tar.gz ${WORKDIR}/tinydtls-master.tar.gz
 RUN cd $WORKDIR && \
-    git clone https://github.com/eclipse-tinydtls/tinydtls.git tinydtls && \
+    mkdir -p tinydtls && tar -xzf tinydtls-master.tar.gz -C tinydtls --strip-components=1 && \
     cd tinydtls && \
     touch ar-lib && autoreconf -i && \
     CC=afl-clang-fast CFLAGS="-g -O1" ./configure --without-ecc && \
@@ -79,7 +80,7 @@ RUN cd $WORKDIR && \
 
 # Download and compile TinyDTLS for coverage analysis
 RUN cd $WORKDIR && \
-    git clone https://github.com/eclipse-tinydtls/tinydtls.git tinydtls-gcov && \
+    mkdir -p tinydtls-gcov && tar -xzf tinydtls-master.tar.gz -C tinydtls-gcov --strip-components=1 && \
     cd tinydtls-gcov && \
     touch ar-lib && autoreconf -i && \
     CC=gcc CFLAGS="-g -O1 -fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" ./configure --without-ecc && \

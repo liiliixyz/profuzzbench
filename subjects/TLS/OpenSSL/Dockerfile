@@ -71,11 +71,11 @@ COPY --chown=ubuntu:ubuntu openssl-4.1.0.patch ${WORKDIR}/openssl-4.1.0.patch
 env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_after_return=1:detect_container_overflow=0:poison_array_cookie=0:malloc_fill_byte=0:max_malloc_fill_size=16777216'
 
 # Download and compile OpenSSL for fuzzing
+COPY --chown=ubuntu:ubuntu openssl-4.1.0.tar.gz ${WORKDIR}/openssl-4.1.0.tar.gz
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/openssl/openssl.git && \
+    mkdir -p openssl && tar -xzf openssl-4.1.0.tar.gz -C openssl --strip-components=1 && \
     cd openssl && \
     cp ${WORKDIR}/*.pem ./ && \
-    git checkout openssl-4.1.0 && \
     patch -p1 < ${WORKDIR}/openssl-4.1.0.patch && \
     CC=afl-clang-fast ./config no-shared && \
     make build_generated $MAKE_OPT && \
@@ -84,10 +84,9 @@ RUN cd ${WORKDIR} && \
 
 # Download and compile OpenSSL for coverage analysis
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/openssl/openssl.git openssl-gcov && \
+    mkdir -p openssl-gcov && tar -xzf openssl-4.1.0.tar.gz -C openssl-gcov --strip-components=1 && \
     cd openssl-gcov && \
     cp ${WORKDIR}/*.pem ./ && \
-    git checkout openssl-4.1.0 && \
     patch -p1 < ${WORKDIR}/openssl-4.1.0.patch && \
     CFLAGS="-fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" ./config no-shared && \
     make build_generated $MAKE_OPT && \

@@ -62,15 +62,16 @@ ENV AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1 \
 
 RUN mkdir $WORKDIR
 
-COPY --chown=ubuntu:ubuntu fuzzing.patch ${WORKDIR}/fuzzing.patch
+COPY --chown=ubuntu:ubuntu fuzzing-2026.06.24.patch ${WORKDIR}/fuzzing-2026.06.24.patch
 COPY --chown=ubuntu:ubuntu gcov.patch ${WORKDIR}/gcov.patch
 
 # Set up environment variables for ASAN
 env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_after_return=1:detect_container_overflow=0:poison_array_cookie=0:malloc_fill_byte=0:max_malloc_fill_size=16777216'
 
 # Download and compile Live555 for fuzzing
+COPY --chown=ubuntu:ubuntu live555-fork.tar.gz ${WORKDIR}/live555-fork.tar.gz
 RUN cd $WORKDIR && \
-    git clone https://github.com/rgaufman/live555.git && \
+    mkdir -p live555 && tar -xzf live555-fork.tar.gz -C live555 --strip-components=1 && \
     cd live555 && \
     patch -p1 < $WORKDIR/fuzzing-2026.06.24.patch && \
     ./genMakefiles linux-no-openssl && \
@@ -82,7 +83,7 @@ RUN cd ${WORKDIR}/live555/testProgs && \
 
 # Download and compile Live555 for coverage analysis
 RUN cd $WORKDIR && \
-    git clone https://github.com/rgaufman/live555.git live555-cov && \
+    mkdir -p live555-cov && tar -xzf live555-fork.tar.gz -C live555-cov --strip-components=1 && \
     cd live555-cov && \
     patch -p1 < $WORKDIR/fuzzing-2026.06.24.patch && \
     ./genMakefiles linux-no-openssl && \

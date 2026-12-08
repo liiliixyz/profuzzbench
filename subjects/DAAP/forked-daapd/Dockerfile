@@ -89,10 +89,10 @@ env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_a
 # configure 参数对齐 VM 实测（owntone-29.4/build-config.done 时代 config.log）：
 #   --prefix/--sysconfdir/--localstatedir + --with-owntone-user/group；旧版的 --disable-* 系列与
 #   静态链接为 2ca10d9 时代依赖缺口的 workaround，29.4 全功能依赖 apt 可满足，不再携带。
+COPY --chown=ubuntu:ubuntu owntone-29.4.tar.gz ${WORKDIR}/owntone-29.4.tar.gz
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/owntone/owntone-server.git owntone-29.4 && \
+    mkdir -p owntone-29.4 && tar -xzf owntone-29.4.tar.gz -C owntone-29.4 --strip-components=1 && \
     cd owntone-29.4 && \
-    git checkout 29.4 && \
     patch -p1 < ${WORKDIR}/owntone-29.4.patch && \
     autoreconf -i && \
     CC=$AFLNET/afl-clang-fast ./configure \
@@ -104,9 +104,8 @@ RUN cd ${WORKDIR} && \
 
 # Download and compile OwnTone 29.4 for coverage analysis
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/owntone/owntone-server.git owntone-29.4-gcov && \
+    mkdir -p owntone-29.4-gcov && tar -xzf owntone-29.4.tar.gz -C owntone-29.4-gcov --strip-components=1 && \
     cd owntone-29.4-gcov && \
-    git checkout 29.4 && \
     patch -p1 < ${WORKDIR}/owntone-29.4.patch && \
     autoreconf -i && \
     CFLAGS="-fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" ./configure \

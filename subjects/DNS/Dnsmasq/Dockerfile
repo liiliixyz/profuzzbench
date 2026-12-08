@@ -71,19 +71,16 @@ COPY --chown=ubuntu:ubuntu dnsmasq-2.93.patch ${WORKDIR}/dnsmasq-2.93.patch
 env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_after_return=1:detect_container_overflow=0:poison_array_cookie=0:malloc_fill_byte=0:max_malloc_fill_size=16777216'
 
 # Download and compile Dnsmasq for fuzzing
+COPY --chown=ubuntu:ubuntu dnsmasq-2.93.tar.gz ${WORKDIR}/dnsmasq-2.93.tar.gz
 RUN cd $WORKDIR && \
-    wget http://thekelleys.org.uk/dnsmasq/dnsmasq-2.93.tar.gz && \
-    tar xzf dnsmasq-2.93.tar.gz && \
-    mv dnsmasq-2.93 dnsmasq && \
+    mkdir -p dnsmasq && tar -xzf dnsmasq-2.93.tar.gz -C dnsmasq --strip-components=1 && \
     cd dnsmasq && \
     patch -p1 < ${WORKDIR}/dnsmasq-2.93.patch && \
     AFL_USE_ASAN=1 CC=afl-clang-fast make $MAKE_OPT
 
 # Download and compile Dnsmasq for coverage analysis
 RUN cd $WORKDIR && \
-    wget -nc http://thekelleys.org.uk/dnsmasq/dnsmasq-2.93.tar.gz && \
-    tar xzf dnsmasq-2.93.tar.gz && \
-    mv dnsmasq-2.93 dnsmasq-gcov && \
+    mkdir -p dnsmasq-gcov && tar -xzf dnsmasq-2.93.tar.gz -C dnsmasq-gcov --strip-components=1 && \
     cd dnsmasq-gcov && \
     patch -p1 < ${WORKDIR}/dnsmasq-2.93.patch && \
     make CFLAGS="-fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" $MAKE_OPT

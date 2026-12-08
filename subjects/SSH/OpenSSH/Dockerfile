@@ -73,10 +73,10 @@ env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_a
 
 
 # Download and compile OpenSSH for fuzzing (official upstream, 10.6p2)
+COPY --chown=ubuntu:ubuntu openssh-10.6p2.tar.gz ${WORKDIR}/openssh-10.6p2.tar.gz
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/openssh/openssh-portable.git openssh && \
+    mkdir -p openssh && tar -xzf openssh-10.6p2.tar.gz -C openssh --strip-components=1 && \
     cd openssh && \
-    git checkout V_10_6_P2 && \
     patch -p1 < ${WORKDIR}/rand-10.6.patch && \
     autoreconf && \
     ./configure \
@@ -91,9 +91,8 @@ RUN cd ${WORKDIR} && \
 
 # Download and compile OpenSSH for coverage analysis
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/openssh/openssh-portable.git openssh-gcov && \
+    mkdir -p openssh-gcov && tar -xzf openssh-10.6p2.tar.gz -C openssh-gcov --strip-components=1 && \
     cd openssh-gcov && \
-    git checkout V_10_6_P2 && \
     patch -p1 < ${WORKDIR}/rand-10.6.patch && \
     autoreconf && \
     ./configure \

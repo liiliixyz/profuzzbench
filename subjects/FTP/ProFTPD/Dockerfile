@@ -69,18 +69,17 @@ RUN mkdir $WORKDIR
 # Use "--enable-devel=...:coredump:stacktrace" for debugging
 
 # Set up ProFTPD for fuzzing
+COPY --chown=ubuntu:ubuntu proftpd-1.3.9f.tar.gz ${WORKDIR}/proftpd-1.3.9f.tar.gz
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/proftpd/proftpd.git && \
+    mkdir -p proftpd && tar -xzf proftpd-1.3.9f.tar.gz -C proftpd --strip-components=1 && \
     cd proftpd && \
-    git checkout v1.3.9f && \
     CC="afl-clang-fast" CXX="afl-clang-fast++" ./configure --enable-devel=nodaemon:nofork && \
     AFL_USE_ASAN=1 make $MAKE_OPT
 
 # Set up ProFTPD for coverage analysis
 RUN cd ${WORKDIR} && \
-    git clone https://github.com/proftpd/proftpd.git proftpd-gcov && \
+    mkdir -p proftpd-gcov && tar -xzf proftpd-1.3.9f.tar.gz -C proftpd-gcov --strip-components=1 && \
     cd proftpd-gcov && \
-    git checkout v1.3.9f && \
     CFLAGS="-fprofile-arcs -ftest-coverage" CPPFLAGS="-fprofile-arcs -ftest-coverage" CXXFLAGS="-fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" ./configure --enable-devel=nodaemon:nofork && \
     make $MAKE_OPT
 

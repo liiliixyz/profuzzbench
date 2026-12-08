@@ -1,0 +1,3 @@
+# SUT 源码归档（本地构建用，不入公开仓库）
+subjects/**/*.tar
+subjects/**/*.tar.gz
