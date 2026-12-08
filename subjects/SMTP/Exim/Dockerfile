@@ -2,6 +2,9 @@ FROM ubuntu:20.04
 
 # Install common dependencies
 ENV DEBIAN_FRONTEND=noninteractive
+
+# 构建工具链（13 Dockerfile 统一层：指令串一致 → BuildKit 内容寻址共享缓存）
+RUN apt-get update && apt-get install -y --no-install-recommends     pkg-config autoconf automake libtool m4 libltdl-dev gettext  && rm -rf /var/lib/apt/lists/*
 RUN apt-get -y update && \
     apt-get -y install sudo \
     apt-utils \
@@ -66,6 +69,7 @@ USER root
 RUN apt-get install -y psmisc
 
 RUN apt-get -y install \
+    libpcre2-dev \
     libpcre3-dev \
     pkg-config \
     libdb-dev \
@@ -89,25 +93,33 @@ COPY --chown=ubuntu:ubuntu exim.conf ${WORKDIR}/exim.conf
 env ASAN_OPTIONS='abort_on_error=1:symbolize=0:detect_leaks=0:detect_stack_use_after_return=1:detect_container_overflow=0:poison_array_cookie=0:malloc_fill_byte=0:max_malloc_fill_size=16777216'
 
 # Download, compile and install Exim 4.99.1 for fuzzing
+# tar 无 .git，src/scripts/reversion 取不到版本号会报
+# "Cannot determine the release number"——用环境变量显式给版本。
+# USE_GDBM=yes 必须配对 DBMLIB=-lgdbm（EDITME 成对项），否则链接报
+# undefined reference to gdbm_store 等一串（ASAN 无关，是缺 -lgdbm）。
+# DISABLE_TLS 时 SUPPORT_DANE=yes 会在 transports/smtp.c #error——一并注释。
 COPY --chown=ubuntu:ubuntu exim-src.tar ${WORKDIR}/exim-src.tar
+ENV EXIM_RELEASE_VERSION=4.99.1
 RUN cd ${WORKDIR} && \
-    mkdir -p exim && tar -xf exim-src.tar -C exim --strip-components=1 && \
+    mkdir -p exim && tar -xf exim-src.tar -C exim && \
     cd exim && \
     patch -p1 < ${WORKDIR}/exim-4.99.1.patch && \
     cd src && mkdir Local && cp src/EDITME Local/Makefile && cd Local && \
     sed -i 's/^EXIM_USER=$/EXIM_USER=ubuntu/' Makefile && \
-    printf '\n# ===== fuzzing local settings (2026-11-30 工作树固化) =====\nDISABLE_TLS=yes\nUSE_GDBM=yes\n' >> Makefile && \
+    sed -i 's/^SUPPORT_DANE=yes/# SUPPORT_DANE off (fuzzing local, TLS disabled)/' Makefile && \
+    printf '\n# ===== fuzzing local settings (2026-11-30 工作树固化) =====\nDISABLE_TLS=yes\nDISABLE_DANE=yes\nUSE_GDBM=yes\nDBMLIB = -lgdbm\n' >> Makefile && \
     cd .. && \
     AFL_USE_ASAN=1 make CC=afl-clang-fast clean all install $MAKE_OPT
 
 # Download and compile Exim 4.99.1 for coverage analysis
 RUN cd ${WORKDIR} && \
-    mkdir -p exim-gcov && tar -xf exim-src.tar -C exim-gcov --strip-components=1 && \
+    mkdir -p exim-gcov && tar -xf exim-src.tar -C exim-gcov && \
     cd exim-gcov && \
     patch -p1 < ${WORKDIR}/exim-4.99.1.patch && \
     cd src && mkdir Local && cp src/EDITME Local/Makefile && cd Local && \
     sed -i 's/^EXIM_USER=$/EXIM_USER=ubuntu/' Makefile && \
-    printf '\n# ===== fuzzing local settings (2026-11-30 工作树固化) =====\nDISABLE_TLS=yes\nUSE_GDBM=yes\n' >> Makefile && \
+    sed -i 's/^SUPPORT_DANE=yes/# SUPPORT_DANE off (fuzzing local, TLS disabled)/' Makefile && \
+    printf '\n# ===== fuzzing local settings (2026-11-30 工作树固化) =====\nDISABLE_TLS=yes\nDISABLE_DANE=yes\nUSE_GDBM=yes\nDBMLIB = -lgdbm\n' >> Makefile && \
     cd .. && \
     make CFLAGS="-fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" LFLAGS+="-lgcov --coverage" clean all $MAKE_OPT
 

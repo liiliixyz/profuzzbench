@@ -17,3 +17,51 @@ diff --git a/openbsd-compat/bsd-getentropy.c b/openbsd-compat/bsd-getentropy.c
  	if (RAND_bytes(s, len) <= 0)
  		fatal("Couldn't obtain random bytes (error 0x%lx)",
  		    (unsigned long)ERR_get_error());
+--- a/sshd.c
++++ b/sshd.c
+@@ -27,6 +27,9 @@
+ #include "includes.h"
+ 
+ #include <sys/types.h>
++#ifdef __linux__
++#include <sys/personality.h>
++#endif
+ #include <sys/ioctl.h>
+ #include <sys/socket.h>
+ #include <sys/stat.h>
+@@ -1311,5 +1318,12 @@
+ main(int ac, char **av)
+ {
++#ifdef __linux__
++	/* fuzzing: disable ASLR so ASAN's fixed shadow mapping (clang-10,
++	 * ubuntu 20.04) never collides with the randomized mmap layout in
++	 * re-exec'd privsep children (SIGSEGV in __asan::AsanInitInternal).
++	 * personality(ADDR_NO_RANDOMIZE) passes docker default seccomp. */
++	personality(ADDR_NO_RANDOMIZE);
++#endif
+ 	extern char *optarg;
+ 	extern int optind;
+ 	int log_stderr = 0, inetd_flag = 0, test_flag = 0, no_daemon_flag = 0;
+--- a/sshd-session.c
++++ b/sshd-session.c
+@@ -30,6 +30,9 @@
+ #include "includes.h"
+ 
+ #include <sys/types.h>
++#ifdef __linux__
++#include <sys/personality.h>
++#endif
+ #include <sys/ioctl.h>
+ #include <sys/wait.h>
+ #include <sys/tree.h>
+@@ -770,6 +776,10 @@
+ main(int ac, char **av)
+ {
++#ifdef __linux__
++	/* fuzzing: disable ASLR, see sshd.c for rationale */
++	personality(ADDR_NO_RANDOMIZE);
++#endif
+ 	struct ssh *ssh = NULL;
+ 	extern char *optarg;
+ 	extern int optind;
+ 	int devnull, r, opt, remote_port;

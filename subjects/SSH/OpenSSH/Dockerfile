@@ -2,6 +2,9 @@ FROM ubuntu:20.04
 
 # Install common dependencies
 ENV DEBIAN_FRONTEND=noninteractive
+
+# 构建工具链（13 Dockerfile 统一层：指令串一致 → BuildKit 内容寻址共享缓存）
+RUN apt-get update && apt-get install -y --no-install-recommends     pkg-config autoconf automake libtool m4 libltdl-dev gettext  && rm -rf /var/lib/apt/lists/*
 RUN apt-get -y update && \
     apt-get -y install sudo \ 
     apt-utils \
@@ -108,6 +111,9 @@ RUN cd ${WORKDIR} && \
 
 COPY --chown=ubuntu:ubuntu in-ssh ${WORKDIR}/in-ssh
 COPY --chown=ubuntu:ubuntu ssh.dict ${WORKDIR}/ssh.dict
+# clean.sh：AFLNet -c 的 SUT 清理脚本（ssh 冒烟实测需要 -W 10 -c clean.sh 组合，
+# 否则单连接 sshd 退出后 forkserver "No such process" → "No server states" fatal）
+COPY --chown=ubuntu:ubuntu clean.sh ${WORKDIR}/clean.sh
 COPY --chown=ubuntu:ubuntu cov_script.sh ${WORKDIR}/cov_script
 COPY --chown=ubuntu:ubuntu run.sh ${WORKDIR}/run
 

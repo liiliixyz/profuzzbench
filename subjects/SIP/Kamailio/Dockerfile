@@ -2,6 +2,9 @@ FROM ubuntu:20.04
 
 # Install common dependencies
 ENV DEBIAN_FRONTEND=noninteractive
+
+# 构建工具链（13 Dockerfile 统一层：指令串一致 → BuildKit 内容寻址共享缓存）
+RUN apt-get update && apt-get install -y --no-install-recommends     pkg-config autoconf automake libtool m4 libltdl-dev gettext  && rm -rf /var/lib/apt/lists/*
 RUN apt-get -y update && \
     apt-get -y install sudo \ 
     apt-utils \
@@ -85,8 +88,9 @@ RUN cd $WORKDIR && \
     AFL_USE_ASAN=1 CC=afl-clang-fast make all $MAKE_OPT
 
 # Build SIP client to simulate the callee
+# pjproject tar 顶层无包裹目录（直接是 pjsip/ aconfigure 等），不能 --strip-components
 RUN cd $WORKDIR && \
-    mkdir -p pjproject && tar -xf pjproject-bba95b8.tar -C pjproject --strip-components=1 && \
+    mkdir -p pjproject && tar -xf pjproject-bba95b8.tar -C pjproject && \
     cd pjproject && \
     patch -p1 < $WORKDIR/pjsip.patch && \
     ./configure && \
