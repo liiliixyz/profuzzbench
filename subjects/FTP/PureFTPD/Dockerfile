@@ -82,7 +82,7 @@ RUN cd ${WORKDIR} && \
     cd pure-ftpd && \
     patch -p1 < ${WORKDIR}/fuzzing.patch && \
     ./autogen.sh && \
-    CC="afl-clang-fast" CXX="afl-clang-fast++" CFLAGS="-fsanitize=address -g -O0" CXXFLAGS="-fsanitize=address -g -O0" LDFLAGS="-fsanitize=address" ./configure --without-privsep -without-capabilities && \
+    CC="afl-clang-fast" CXX="afl-clang-fast++" CFLAGS="-fsanitize=address -g -O0" CXXFLAGS="-fsanitize=address -g -O0" LDFLAGS="-fsanitize=address" ./configure --without-privsep -without-capabilities --disable-pie && \
     make $MAKE_OPT
 
 # Set up PureFTPD for coverage analysis
@@ -91,7 +91,7 @@ RUN cd ${WORKDIR} && \
     cd pure-ftpd-gcov && \
     patch -p1 < ${WORKDIR}/gcov.patch && \
     ./autogen.sh && \
-    CFLAGS="-fprofile-arcs -ftest-coverage" CPPFLAGS="-fprofile-arcs -ftest-coverage" CXXFLAGS="-fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" ./configure --without-privsep -without-capabilities && \
+    CFLAGS="-fprofile-arcs -ftest-coverage" CPPFLAGS="-fprofile-arcs -ftest-coverage" CXXFLAGS="-fprofile-arcs -ftest-coverage" LDFLAGS="-fprofile-arcs -ftest-coverage" ./configure --without-privsep -without-capabilities --disable-pie && \
     make $MAKE_OPT
 
 COPY --chown=ubuntu:ubuntu in-ftp ${WORKDIR}/in-ftp
